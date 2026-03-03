@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ARC Raiders — Character Network</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&family=Exo+2:wght@300;400;500&display=swap');
+
+    :root {
+      --bg:        #080c0f;
+      --panel:     #0d1318;
+      --border:    #1e3040;
+      --accent:    #e8520a;
+      --accent2:   #f59b3c;
+      --glow:      #e8520a66;
+      --node-bg:   #0f1c26;
+      --text:      #c8d8e4;
+      --dim:       #607080;
+      --alliance:  #3aafff;
+      --conflict:  #ff3a3a;
+      --neutral:   #aaaaaa;
+      --trade:     #f5c842;
+      --green:     #39ff80;
+    }
+
+    * { margin:0; padding:0; box-sizing:border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Exo 2', sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* scanline overlay */
+    body::after {
+      content:'';
+      position:fixed; inset:0;
+      background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.04) 2px, rgba(0,0,0,0.04) 4px);
+      pointer-events:none; z-index:999;
+    }
+
+    /* ── HEADER ── */
+    header {
+      display: flex;
+      align-items: center;
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      gap: 20px;
+      position: relative;
+    }
+    header::after {
+      content:'';
+      position:absolute; bottom:0; left:0; right:0;
+      height:1px;
+      background: linear-gradient(90deg, transparent, var(--accent), var(--accent2), var(--accent), transparent);
+    }
+
+    .logo-wrap {
+      display:flex; align-items:center; gap:14px;
+    }
+    .logo-icon {
+      width:52px; height:52px;
+      position:relative; display:flex; align-items:center; justify-content:center;
+    }
+    .logo-icon svg { width:100%; height:100%; }
+
+    .logo-text {
+      display:flex; flex-direction:column;
+    }
+    .logo-text h1 {
+      font-family:'Orbitron', sans-serif;
+      font-size:1.4rem; font-weight:900;
+      letter-spacing:0.12em;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+      line-height:1;
+    }
+    .logo-text span {
+      font-family:'Share Tech Mono', monospace;
+      font-size:0.65rem; color:var(--dim); letter-spacing:0.25em;
+      text-transform:uppercase;
+    }
+    .credit {
+      font-family:'Share Tech Mono', monospace;
+      font-size:0.65rem; color:var(--dim);
+      margin-left:auto;
+    }
+
+    /* ── LAYOUT ── */
+    .layout {
+      display:flex; flex:1; overflow:hidden;
+    }
+
+    /* ── LEFT SIDEBAR ── */
+    .sidebar {
+      width:220px; min-width:220px;
+      background:var(--panel);
+      border-right:1px solid var(--border);
+      display:flex; flex-direction:column;
+      padding:16px 14px;
+      gap:20px;
+      overflow-y:auto;
+    }
+    .sidebar::-webkit-scrollbar { width:4px; }
+    .sidebar::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+    .filter-group label {
+      font-family:'Share Tech Mono', monospace;
+      font-size:0.58rem; color:var(--accent); letter-spacing:0.2em;
+      text-transform:uppercase; display:block; margin-bottom:8px;
+      padding-bottom:4px; border-bottom:1px solid var(--border);
+    }
+
+    .filter-btn {
+      display:block; width:100%; text-align:left;
+      background:none; border:none; color:var(--dim);
+      font-family:'Exo 2', sans-serif; font-size:0.78rem;
+      padding:5px 8px; cursor:pointer; border-radius:3px;
+      transition:all .15s;
+      position:relative;
+    }
+    .filter-btn::before {
+      content:''; position:absolute; left:0; top:50%; transform:translateY(-50%);
+      width:2px; height:0; background:var(--accent); transition:height .15s;
+    }
+    .filter-btn:hover, .filter-btn.active {
+      color:var(--text); background:rgba(232,82,10,0.08);
+    }
+    .filter-btn:hover::before, .filter-btn.active::before { height:60%; }
+    .filter-btn.active { color:var(--accent2); }
+
+    /* relation dot */
+    .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:7px; vertical-align:middle; }
+    .dot.alliance { background:var(--alliance); }
+    .dot.conflict  { background:var(--conflict); }
+    .dot.neutral   { background:var(--neutral); }
+    .dot.trade     { background:var(--trade); }
+
+    /* ── CANVAS AREA ── */
+    .canvas-wrap {
+      flex:1; position:relative; overflow:hidden;
+    }
+    canvas#net {
+      display:block; width:100%; height:100%;
+    }
+
+    .canvas-hint {
+      position:absolute; bottom:16px; left:50%; transform:translateX(-50%);
+      font-family:'Share Tech Mono', monospace;
+      font-size:0.65rem; color:var(--dim); letter-spacing:0.15em;
+      animation: blink 2s infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:.4} 50%{opacity:1} }
+
+    /* ── RIGHT PANEL ── */
+    .info-panel {
+      width:240px; min-width:240px;
+      background:var(--panel);
+      border-left:1px solid var(--border);
+      display:flex; flex-direction:column;
+      padding:16px;
+      gap:14px;
+    }
+
+    .panel-title {
+      font-family:'Orbitron', sans-serif;
+      font-size:0.65rem; letter-spacing:0.2em; color:var(--accent);
+      text-transform:uppercase;
+      border-bottom:1px solid var(--border); padding-bottom:8px;
+    }
+
+    .char-placeholder {
+      flex:1; display:flex; flex-direction:column; align-items:center;
+      justify-content:center; gap:12px; opacity:0.3;
+    }
+    .char-placeholder svg { width:60px; height:60px; }
+    .char-placeholder p {
+      font-family:'Share Tech Mono', monospace;
+      font-size:0.65rem; color:var(--dim); text-align:center; line-height:1.6;
+    }
+
+    .char-detail { display:none; flex-direction:column; gap:10px; }
+    .char-detail.visible { display:flex; }
+
+    .char-name {
+      font-family:'Orbitron', sans-serif;
+      font-size:1rem; font-weight:700;
+      color:var(--accent2); letter-spacing:0.05em;
+    }
+    .char-faction {
+      font-family:'Share Tech Mono', monospace;
+      font-size:0.6rem; color:var(--accent); letter-spacing:0.18em;
+      text-transform:uppercase;
+    }
+    .char-desc {
+      font-size:0.72rem; color:var(--dim); line-height:1.6;
+    }
+    .char-connections h4 {
+      font-family:'Share Tech Mono', monospace;
+      font-size:0.55rem; color:var(--accent); letter-spacing:0.2em;
+      text-transform:uppercase; margin-bottom:6px;
+    }
+    .conn-list { list-style:none; display:flex; flex-direction:column; gap:4px; }
+    .conn-item {
+      font-size:0.7rem; color:var(--dim);
+      display:flex; align-items:center; gap:6px;
+    }
+
+    /* ── CONTROLS ── */
+    .controls {
+      position:absolute; top:14px; right:14px;
+      display:flex; gap:8px;
+    }
+    .ctrl-btn {
+      background:var(--panel); border:1px solid var(--border);
+      color:var(--dim); width:30px; height:30px; border-radius:4px;
+      cursor:pointer; font-size:0.9rem; display:flex; align-items:center; justify-content:center;
+      transition:all .15s;
+    }
+    .ctrl-btn:hover { border-color:var(--accent); color:var(--accent); }
+
+    /* ── STATUS BAR ── */
+    .status-bar {
+      background:var(--panel); border-top:1px solid var(--border);
+      padding:5px 20px;
+      display:flex; align-items:center; gap:20px;
+      font-family:'Share Tech Mono', monospace; font-size:0.6rem; color:var(--dim);
+    }
+    .status-bar span { display:flex; align-items:center; gap:5px; }
+    .pulse {
+      width:6px; height:6px; border-radius:50%; background:var(--green);
+      animation:pulse 2s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1; box-shadow:0 0 4px var(--green)} 50%{opacity:.4; box-shadow:none} }
+
+    /* tooltip */
+    #tooltip {
+      position:absolute; pointer-events:none;
+      background:var(--panel); border:1px solid var(--accent);
+      padding:6px 10px; border-radius:4px;
+      font-family:'Share Tech Mono', monospace; font-size:0.65rem;
+      color:var(--text); display:none; white-space:nowrap;
+      box-shadow:0 0 12px var(--glow);
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo-wrap">
+    <div class="logo-icon">
+      <svg viewBox="0 0 52 52" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <polygon points="26,4 48,16 48,36 26,48 4,36 4,16" stroke="#e8520a" stroke-width="1.5" fill="none"/>
+        <polygon points="26,10 42,19 42,33 26,42 10,33 10,19" stroke="#f59b3c" stroke-width="0.8" fill="rgba(232,82,10,0.07)"/>
+        <circle cx="26" cy="26" r="5" fill="#e8520a"/>
+        <line x1="26" y1="4"  x2="26" y2="10" stroke="#e8520a" stroke-width="1"/>
+        <line x1="48" y1="16" x2="42" y2="19" stroke="#e8520a" stroke-width="1"/>
+        <line x1="48" y1="36" x2="42" y2="33" stroke="#e8520a" stroke-width="1"/>
+        <line x1="26" y1="48" x2="26" y2="42" stroke="#e8520a" stroke-width="1"/>
+        <line x1="4"  y1="36" x2="10" y2="33" stroke="#e8520a" stroke-width="1"/>
+        <line x1="4"  y1="16" x2="10" y2="19" stroke="#e8520a" stroke-width="1"/>
+      </svg>
+    </div>
+    <div class="logo-text">
+      <h1>ARC RAIDERS</h1>
+      <span>Character Network — Speranza</span>
+    </div>
+  </div>
+  <div class="credit">Topside Intel System v2.1 · Rust Belt Data</div>
+</header>
+
+<div class="layout">
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar">
+    <div class="filter-group">
+      <label>Relations</label>
+      <button class="filter-btn active" data-rel="all">All</button>
+      <button class="filter-btn" data-rel="alliance"><span class="dot alliance"></span>Alliance</button>
+      <button class="filter-btn" data-rel="conflict"><span class="dot conflict"></span>Conflict</button>
+      <button class="filter-btn" data-rel="trade"><span class="dot trade"></span>Trade</button>
+      <button class="filter-btn" data-rel="neutral"><span class="dot neutral"></span>Neutral</button>
+    </div>
+    <div class="filter-group">
+      <label>Factions</label>
+      <button class="filter-btn active" data-group="all">All</button>
+      <button class="filter-btn" data-group="Raiders">Raiders</button>
+      <button class="filter-btn" data-group="Speranza">Speranza</button>
+      <button class="filter-btn" data-group="ARC">ARC Machines</button>
+      <button class="filter-btn" data-group="Drifters">Drifters</button>
+      <button class="filter-btn" data-group="Technocrats">Technocrats</button>
+      <button class="filter-btn" data-group="Hostile">Hostile Raiders</button>
+    </div>
+    <div class="filter-group" style="margin-top:auto">
+      <label>Legend</label>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div class="filter-btn" style="cursor:default"><span class="dot alliance"></span>Alliance / Aid</div>
+        <div class="filter-btn" style="cursor:default"><span class="dot conflict"></span>Conflict</div>
+        <div class="filter-btn" style="cursor:default"><span class="dot trade"></span>Trade / Info</div>
+        <div class="filter-btn" style="cursor:default"><span class="dot neutral"></span>Neutral / Unknown</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- CANVAS -->
+  <div class="canvas-wrap">
+    <canvas id="net"></canvas>
+    <div class="controls">
+      <button class="ctrl-btn" id="btn-reset" title="Reset view">↺</button>
+      <button class="ctrl-btn" id="btn-pause" title="Pause/Resume">⏸</button>
+    </div>
+    <div class="canvas-hint">CLICK ANY NODE TO EXPLORE CONNECTIONS</div>
+    <div id="tooltip"></div>
+  </div>
+
+  <!-- RIGHT INFO PANEL -->
+  <aside class="info-panel">
+    <div class="panel-title">// INTEL DOSSIER</div>
+
+    <div class="char-placeholder" id="placeholder">
+      <svg viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="30" cy="20" r="11" stroke="#607080" stroke-width="1.5" stroke-dasharray="3 2"/>
+        <path d="M8 54 C8 38 52 38 52 54" stroke="#607080" stroke-width="1.5" stroke-dasharray="3 2"/>
+      </svg>
+      <p>SELECT A NODE TO VIEW<br/>CHARACTER DOSSIER</p>
+    </div>
+
+    <div class="char-detail" id="char-detail">
+      <div class="char-name" id="cd-name">—</div>
+      <div class="char-faction" id="cd-faction">—</div>
+      <div class="char-desc" id="cd-desc">—</div>
+      <div class="char-connections">
+        <h4>// Connections</h4>
+        <ul class="conn-list" id="cd-conns"></ul>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div class="status-bar">
+  <span><div class="pulse"></div> NETWORK ONLINE</span>
+  <span>NODES: <b id="node-count">0</b></span>
+  <span>LINKS: <b id="link-count">0</b></span>
+  <span id="selected-status">SELECT A NODE</span>
+</div>
+
+<script>
+// ──────────────────────────────────────────────────────────────
+// DATA
+// ──────────────────────────────────────────────────────────────
+const GROUPS = {
+  Raiders:     { color:'#e8520a', glow:'rgba(232,82,10,0.5)' },
+  Speranza:    { color:'#3aafff', glow:'rgba(58,175,255,0.5)' },
+  ARC:         { color:'#ff3a3a', glow:'rgba(255,58,58,0.5)'  },
+  Drifters:    { color:'#f5c842', glow:'rgba(245,200,66,0.5)' },
+  Technocrats: { color:'#39ff80', glow:'rgba(57,255,128,0.5)' },
+  Hostile:     { color:'#cc44cc', glow:'rgba(204,68,204,0.5)' },
+};
+
+const CHARACTERS = [
+  { id:'celeste',   name:'Celeste',       faction:'Speranza',    desc:'Founder of Speranza and symbol of resistance. Lost her family to ARC and vowed never to retreat again. Speranza\'s beacon of hope.' },
+  { id:'apollo',    name:'Apollo',        faction:'Speranza',    desc:'Master trader and mechanically gifted scavenger. Hints at other underground settlements beyond Speranza.' },
+  { id:'shani',     name:'Shani',         faction:'Speranza',    desc:'Veteran raider and tactical coordinator. Warns newcomers about Hostile Raider factions on the Topside.' },
+  { id:'vex',       name:'Vex',           faction:'Raiders',     desc:'Solo raider with a reputation for surviving missions others won\'t take. Known to share intel for a price.' },
+  { id:'kas',       name:'Kas',           faction:'Raiders',     desc:'Veteran extraction specialist. Cool under pressure and a dependable squad leader on Topside runs.' },
+  { id:'dayo',      name:'Dayo',          faction:'Raiders',     desc:'Youngest active raider. Reckless but extraordinarily resourceful at improvising gear from ARC salvage.' },
+  { id:'morrow',    name:'Morrow',        faction:'Drifters',    desc:'Nomadic mercenary with no permanent allegiance. Takes contracts from any faction willing to pay. Vast surface knowledge.' },
+  { id:'scarlet',   name:'Scarlet',       faction:'Drifters',    desc:'Former Speranza resident turned drifter. Moves between enclaves trading rare pre-Collapse artifacts.' },
+  { id:'dr_orin',   name:'Dr. Orin',      faction:'Technocrats', desc:'Lead engineer pioneering ARC tech reverse-engineering. Believes captured ARC hardware is humanity\'s best weapon.' },
+  { id:'riya',      name:'Riya',          faction:'Technocrats', desc:'Orin\'s protégé and specialist in energy-based shield development derived from ARC schematics.' },
+  { id:'brax',      name:'Brax',          faction:'Hostile',     desc:'Leader of a Hostile Raider cell that preys on Speranza supply runs. Ruthless and tactically brilliant.' },
+  { id:'null',      name:'NULL-7',        faction:'ARC',         desc:'Designated ARC command unit. Coordinates machine swarms with methodical precision. Origin unknown.' },
+  { id:'harvester', name:'Harvester-Ω',   faction:'ARC',         desc:'Massive ARC resource-extraction construct. Guarded by the Queen drone cluster. Its harvest targets remain a mystery.' },
+  { id:'queen',     name:'Queen',         faction:'ARC',         desc:'ARC aerial drone queen commanding entire swarm clusters. Red scanner eyes signal lethal intent.' },
+];
+
+const LINKS = [
+  { src:'celeste',   tgt:'shani',     rel:'alliance' },
+  { src:'celeste',   tgt:'apollo',    rel:'alliance' },
+  { src:'shani',     tgt:'kas',       rel:'alliance' },
+  { src:'shani',     tgt:'vex',       rel:'trade'    },
+  { src:'apollo',    tgt:'scarlet',   rel:'trade'    },
+  { src:'apollo',    tgt:'morrow',    rel:'trade'    },
+  { src:'vex',       tgt:'dayo',      rel:'alliance' },
+  { src:'kas',       tgt:'dayo',      rel:'alliance' },
+  { src:'dr_orin',   tgt:'riya',      rel:'alliance' },
+  { src:'dr_orin',   tgt:'celeste',   rel:'alliance' },
+  { src:'riya',      tgt:'vex',       rel:'trade'    },
+  { src:'morrow',    tgt:'brax',      rel:'neutral'  },
+  { src:'morrow',    tgt:'kas',       rel:'trade'    },
+  { src:'scarlet',   tgt:'celeste',   rel:'neutral'  },
+  { src:'brax',      tgt:'kas',       rel:'conflict' },
+  { src:'brax',      tgt:'celeste',   rel:'conflict' },
+  { src:'brax',      tgt:'vex',       rel:'conflict' },
+  { src:'null',      tgt:'harvester', rel:'alliance' },
+  { src:'null',      tgt:'queen',     rel:'alliance' },
+  { src:'harvester', tgt:'queen',     rel:'alliance' },
+  { src:'null',      tgt:'kas',       rel:'conflict' },
+  { src:'queen',     tgt:'dayo',      rel:'conflict' },
+  { src:'harvester', tgt:'celeste',   rel:'conflict' },
+  { src:'dr_orin',   tgt:'null',      rel:'neutral'  },
+];
+
+const REL_COLORS = {
+  alliance: '#3aafff',
+  conflict:  '#ff3a3a',
+  trade:     '#f5c842',
+  neutral:   '#555',
+};
+
+// ──────────────────────────────────────────────────────────────
+// SIMULATION
+// ──────────────────────────────────────────────────────────────
+const canvas = document.getElementById('net');
+const ctx    = canvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+
+let W, H;
+let nodes = [], links = [];
+let selected = null;
+let paused = false;
+let relFilter = 'all', groupFilter = 'all';
+let drag = null, dragNode = null;
+let animFrame;
+
+function init() {
+  W = canvas.offsetWidth;
+  H = canvas.offsetHeight;
+  canvas.width  = W;
+  canvas.height = H;
+
+  nodes = CHARACTERS.map((c, i) => {
+    const angle = (i / CHARACTERS.length) * Math.PI * 2;
+    const r = Math.min(W, H) * 0.3;
+    return {
+      ...c,
+      x:  W/2 + r * Math.cos(angle) + (Math.random()-.5)*80,
+      y:  H/2 + r * Math.sin(angle) + (Math.random()-.5)*80,
+      vx: 0, vy: 0, r: 22,
+    };
+  });
+  links = LINKS.map(l => ({
+    ...l,
+    source: nodes.find(n=>n.id===l.src),
+    target: nodes.find(n=>n.id===l.tgt),
+  }));
+
+  document.getElementById('node-count').textContent = nodes.length;
+  document.getElementById('link-count').textContent = links.length;
+  loop();
+}
+
+function getVisible() {
+  const visLinks = links.filter(l =>
+    (relFilter === 'all' || l.rel === relFilter) &&
+    (groupFilter === 'all' || l.source.faction === groupFilter || l.target.faction === groupFilter)
+  );
+  const visNodeIds = new Set(visLinks.flatMap(l=>[l.source.id, l.target.id]));
+  if (groupFilter !== 'all') nodes.forEach(n=>{ if(n.faction===groupFilter) visNodeIds.add(n.id); });
+  if (relFilter === 'all' && groupFilter === 'all') nodes.forEach(n=>visNodeIds.add(n.id));
+  const visNodes = nodes.filter(n => visNodeIds.has(n.id));
+  return { visNodes, visLinks };
+}
+
+function simulate() {
+  const { visNodes, visLinks } = getVisible();
+
+  // repulsion
+  for(let i=0;i<visNodes.length;i++){
+    for(let j=i+1;j<visNodes.length;j++){
+      const a=visNodes[i], b=visNodes[j];
+      const dx=b.x-a.x, dy=b.y-a.y;
+      const d=Math.sqrt(dx*dx+dy*dy)||1;
+      const f=1800/(d*d);
+      a.vx-=dx/d*f; a.vy-=dy/d*f;
+      b.vx+=dx/d*f; b.vy+=dy/d*f;
+    }
+  }
+  // attraction
+  visLinks.forEach(l=>{
+    const dx=l.target.x-l.source.x, dy=l.target.y-l.source.y;
+    const d=Math.sqrt(dx*dx+dy*dy)||1;
+    const ideal=130, f=(d-ideal)*0.015;
+    l.source.vx+=dx/d*f; l.source.vy+=dy/d*f;
+    l.target.vx-=dx/d*f; l.target.vy-=dy/d*f;
+  });
+  // center gravity
+  visNodes.forEach(n=>{
+    n.vx+=(W/2-n.x)*0.001;
+    n.vy+=(H/2-n.y)*0.001;
+  });
+  // integrate
+  visNodes.forEach(n=>{
+    if(n===dragNode) return;
+    n.vx*=0.85; n.vy*=0.85;
+    n.x+=n.vx; n.y+=n.vy;
+    n.x=Math.max(n.r+5,Math.min(W-n.r-5,n.x));
+    n.y=Math.max(n.r+5,Math.min(H-n.r-5,n.y));
+  });
+}
+
+function draw() {
+  ctx.clearRect(0,0,W,H);
+  // bg grid
+  ctx.strokeStyle='rgba(30,48,64,0.3)';
+  ctx.lineWidth=1;
+  for(let x=0;x<W;x+=50){ ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke(); }
+  for(let y=0;y<H;y+=50){ ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke(); }
+
+  const { visNodes, visLinks } = getVisible();
+  const selLinks = selected ? visLinks.filter(l=>l.source===selected||l.target===selected) : [];
+
+  // links
+  visLinks.forEach(l=>{
+    const isHighlighted = !selected || selLinks.includes(l);
+    ctx.save();
+    ctx.globalAlpha = isHighlighted ? 0.7 : 0.07;
+    ctx.strokeStyle = REL_COLORS[l.rel] || '#555';
+    ctx.lineWidth = isHighlighted ? 1.5 : 1;
+    if(l.rel==='conflict'){ ctx.setLineDash([5,4]); }
+    ctx.beginPath(); ctx.moveTo(l.source.x,l.source.y); ctx.lineTo(l.target.x,l.target.y); ctx.stroke();
+    ctx.setLineDash([]);
+    // arrow
+    if(isHighlighted){
+      const angle=Math.atan2(l.target.y-l.source.y,l.target.x-l.source.x);
+      const mx=(l.source.x+l.target.x)/2, my=(l.source.y+l.target.y)/2;
+      ctx.fillStyle=REL_COLORS[l.rel];
+      ctx.save(); ctx.translate(mx,my); ctx.rotate(angle);
+      ctx.beginPath(); ctx.moveTo(5,0); ctx.lineTo(-4,-3); ctx.lineTo(-4,3); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  });
+
+  // nodes
+  visNodes.forEach(n=>{
+    const g = GROUPS[n.faction] || { color:'#888', glow:'rgba(128,128,128,0.3)' };
+    const isSelected = n===selected;
+    const isConnected = selected && selLinks.some(l=>l.source===n||l.target===n);
+    const alpha = !selected || isSelected || isConnected ? 1 : 0.2;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // glow
+    if(isSelected || isConnected){
+      const grad=ctx.createRadialGradient(n.x,n.y,0,n.x,n.y,n.r*2.5);
+      grad.addColorStop(0,g.glow.replace('0.5','0.6'));
+      grad.addColorStop(1,'transparent');
+      ctx.fillStyle=grad; ctx.beginPath(); ctx.arc(n.x,n.y,n.r*2.5,0,Math.PI*2); ctx.fill();
+    }
+
+    // hex frame
+    ctx.beginPath();
+    for(let i=0;i<6;i++){
+      const a=-Math.PI/2+(Math.PI/3)*i;
+      const rr=n.r+(isSelected?3:0);
+      i===0?ctx.moveTo(n.x+rr*Math.cos(a),n.y+rr*Math.sin(a)):ctx.lineTo(n.x+rr*Math.cos(a),n.y+rr*Math.sin(a));
+    }
+    ctx.closePath();
+    ctx.fillStyle = isSelected ? g.color+'33' : 'rgba(13,19,24,0.9)';
+    ctx.fill();
+    ctx.strokeStyle = isSelected ? g.color : (isConnected ? g.color+'99' : g.color+'55');
+    ctx.lineWidth = isSelected ? 2 : 1.2;
+    ctx.stroke();
+
+    // inner circle
+    ctx.beginPath(); ctx.arc(n.x,n.y,n.r*0.5,0,Math.PI*2);
+    ctx.fillStyle = g.color; ctx.fill();
+
+    // label
+    ctx.fillStyle = isSelected ? '#fff' : (isConnected ? g.color : '#8da0af');
+    ctx.font = isSelected ? 'bold 9px "Share Tech Mono"' : '8.5px "Share Tech Mono"';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(n.name.split(' ')[0].toUpperCase(), n.x, n.y+n.r+10);
+    ctx.restore();
+  });
+}
+
+function loop(){
+  if(!paused) simulate();
+  draw();
+  animFrame = requestAnimationFrame(loop);
+}
+
+// ──────────────────────────────────────────────────────────────
+// INTERACTION
+// ──────────────────────────────────────────────────────────────
+function hitTest(x,y){
+  const {visNodes} = getVisible();
+  return visNodes.find(n=>{
+    const dx=n.x-x,dy=n.y-y;
+    return Math.sqrt(dx*dx+dy*dy)<=n.r+4;
+  });
+}
+
+function selectNode(n){
+  selected = (selected===n) ? null : n;
+  const ph = document.getElementById('placeholder');
+  const cd = document.getElementById('char-detail');
+  if(selected){
+    ph.style.display='none'; cd.classList.add('visible');
+    document.getElementById('cd-name').textContent    = selected.name;
+    document.getElementById('cd-faction').textContent = '// ' + selected.faction;
+    document.getElementById('cd-desc').textContent    = selected.desc;
+    document.getElementById('selected-status').textContent = 'SELECTED: '+selected.name.toUpperCase();
+    const conns = links.filter(l=>l.source===selected||l.target===selected);
+    const ul = document.getElementById('cd-conns');
+    ul.innerHTML='';
+    conns.forEach(l=>{
+      const other = l.source===selected ? l.target : l.source;
+      const li=document.createElement('li');
+      li.className='conn-item';
+      const dot=document.createElement('span');
+      dot.className='dot '+l.rel; dot.style.flex='0 0 8px';
+      li.appendChild(dot);
+      li.appendChild(document.createTextNode(other.name + ' — ' + l.rel));
+      ul.appendChild(li);
+    });
+  } else {
+    ph.style.display=''; cd.classList.remove('visible');
+    document.getElementById('selected-status').textContent='SELECT A NODE';
+  }
+}
+
+canvas.addEventListener('mousedown', e=>{
+  const r=canvas.getBoundingClientRect();
+  const x=e.clientX-r.left, y=e.clientY-r.top;
+  const n=hitTest(x,y);
+  if(n){ dragNode=n; drag={ox:x-n.x,oy:y-n.y}; }
+});
+canvas.addEventListener('mousemove', e=>{
+  const r=canvas.getBoundingClientRect();
+  const x=e.clientX-r.left, y=e.clientY-r.top;
+  if(dragNode){
+    dragNode.x=x-(drag?.ox||0); dragNode.y=y-(drag?.oy||0);
+    dragNode.vx=0; dragNode.vy=0;
+  }
+  const n=hitTest(x,y);
+  if(n){
+    tooltip.style.display='block';
+    tooltip.style.left=(e.clientX-canvas.getBoundingClientRect().left+14)+'px';
+    tooltip.style.top=(e.clientY-canvas.getBoundingClientRect().top-14)+'px';
+    tooltip.textContent=n.name+' · '+n.faction;
+    canvas.style.cursor='pointer';
+  } else {
+    tooltip.style.display='none';
+    canvas.style.cursor=dragNode?'grabbing':'default';
+  }
+});
+canvas.addEventListener('mouseup', e=>{
+  const r=canvas.getBoundingClientRect();
+  const x=e.clientX-r.left, y=e.clientY-r.top;
+  if(dragNode){
+    const d=Math.hypot(x-dragNode.x-(drag?.ox||0),y-dragNode.y-(drag?.oy||0));
+    dragNode=null; drag=null;
+    if(d<3){ const n=hitTest(x,y); if(n) selectNode(n); }
+  } else {
+    const n=hitTest(x,y); if(n) selectNode(n);
+  }
+  canvas.style.cursor='default';
+});
+canvas.addEventListener('mouseleave',()=>{ dragNode=null; tooltip.style.display='none'; });
+
+// Filter buttons
+document.querySelectorAll('[data-rel]').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('[data-rel]').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    relFilter=btn.dataset.rel; selected=null;
+    document.getElementById('placeholder').style.display='';
+    document.getElementById('char-detail').classList.remove('visible');
+  });
+});
+document.querySelectorAll('[data-group]').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('[data-group]').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    groupFilter=btn.dataset.group; selected=null;
+    document.getElementById('placeholder').style.display='';
+    document.getElementById('char-detail').classList.remove('visible');
+  });
+});
+
+document.getElementById('btn-reset').addEventListener('click',()=>{
+  selected=null; init();
+});
+document.getElementById('btn-pause').addEventListener('click',function(){
+  paused=!paused;
+  this.textContent=paused?'▶':'⏸';
+});
+
+// resize
+window.addEventListener('resize',()=>{
+  W=canvas.offsetWidth; H=canvas.offsetHeight;
+  canvas.width=W; canvas.height=H;
+});
+
+init();
+</script>
+</body>
+</html>

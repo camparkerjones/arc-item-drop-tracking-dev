@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>ARC RAIDERS — Match Log Intelligence</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&family=Exo+2:wght@300;400;500;600&display=swap');
+
+:root {
+  --bg:      #060a0d;
+  --panel:   #0b1218;
+  --panel2:  #0d161e;
+  --border:  #1a2e3e;
+  --accent:  #e8520a;
+  --accent2: #f59b3c;
+  --blue:    #3aafff;
+  --green:   #2dff8e;
+  --red:     #ff3c3c;
+  --yellow:  #f5c842;
+  --purple:  #b06cff;
+  --text:    #c8d8e4;
+  --dim:     #5a7080;
+  --glow:    rgba(232,82,10,0.4);
+}
+
+*{margin:0;padding:0;box-sizing:border-box;}
+
+body {
+  background:var(--bg);
+  color:var(--text);
+  font-family:'Exo 2',sans-serif;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+
+/* scanlines */
+body::after {
+  content:'';
+  position:fixed;inset:0;pointer-events:none;z-index:9999;
+  background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,0.03) 3px,rgba(0,0,0,0.03) 4px);
+}
+
+/* ── HEADER ── */
+header {
+  display:flex;align-items:center;gap:20px;
+  padding:16px 28px;
+  background:var(--panel);
+  border-bottom:1px solid var(--border);
+  position:sticky;top:0;z-index:100;
+}
+header::after {
+  content:'';position:absolute;bottom:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,var(--accent),var(--accent2),var(--accent),transparent);
+}
+
+.h-logo {
+  display:flex;align-items:center;gap:14px;
+}
+.h-hex {
+  width:46px;height:46px;display:flex;align-items:center;justify-content:center;
+}
+.h-hex svg {width:100%;height:100%;}
+
+.h-title h1 {
+  font-family:'Orbitron',sans-serif;font-size:1.25rem;font-weight:900;
+  letter-spacing:.12em;line-height:1;
+  background:linear-gradient(90deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.h-title span {
+  font-family:'Share Tech Mono',monospace;
+  font-size:.6rem;color:var(--dim);letter-spacing:.25em;text-transform:uppercase;
+}
+
+.h-stats {
+  display:flex;gap:28px;margin-left:auto;
+}
+.h-stat {
+  display:flex;flex-direction:column;align-items:flex-end;
+  font-family:'Share Tech Mono',monospace;
+}
+.h-stat .val {
+  font-size:1.1rem;font-weight:700;
+  background:linear-gradient(90deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  line-height:1;
+}
+.h-stat .lbl {font-size:.55rem;color:var(--dim);letter-spacing:.15em;text-transform:uppercase;}
+
+/* ── TABS ── */
+.tabs {
+  display:flex;gap:0;
+  background:var(--panel);
+  border-bottom:1px solid var(--border);
+  padding:0 24px;
+}
+.tab {
+  padding:12px 22px;
+  font-family:'Share Tech Mono',monospace;font-size:.65rem;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--dim);cursor:pointer;
+  border-bottom:2px solid transparent;transition:all .2s;
+  white-space:nowrap;
+}
+.tab:hover{color:var(--text);}
+.tab.active{color:var(--accent2);border-bottom-color:var(--accent);}
+
+/* ── CONTENT ── */
+.page {display:none;}
+.page.active{display:block;}
+.content {padding:24px 28px;display:flex;flex-direction:column;gap:20px;}
+
+/* ── GRID ── */
+.grid-2 {display:grid;grid-template-columns:1fr 1fr;gap:20px;}
+.grid-3 {display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;}
+.grid-4 {display:grid;grid-template-columns:repeat(4,1fr);gap:16px;}
+.col-span-2{grid-column:span 2;}
+.col-span-3{grid-column:span 3;}
+
+/* ── CARDS ── */
+.card {
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:4px;
+  padding:18px 20px;
+  position:relative;overflow:hidden;
+}
+.card::before {
+  content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,var(--accent),transparent);
+}
+.card-title {
+  font-family:'Share Tech Mono',monospace;font-size:.58rem;
+  letter-spacing:.22em;text-transform:uppercase;color:var(--accent);
+  margin-bottom:14px;display:flex;align-items:center;gap:8px;
+}
+.card-title::after {
+  content:'';flex:1;height:1px;background:var(--border);
+}
+
+/* ── KPI CARDS ── */
+.kpi {
+  background:var(--panel);border:1px solid var(--border);border-radius:4px;
+  padding:16px 18px;position:relative;overflow:hidden;
+}
+.kpi::before {
+  content:'';position:absolute;top:0;left:0;right:0;height:2px;
+}
+.kpi.orange::before{background:linear-gradient(90deg,var(--accent),transparent);}
+.kpi.blue::before{background:linear-gradient(90deg,var(--blue),transparent);}
+.kpi.green::before{background:linear-gradient(90deg,var(--green),transparent);}
+.kpi.yellow::before{background:linear-gradient(90deg,var(--yellow),transparent);}
+.kpi.purple::before{background:linear-gradient(90deg,var(--purple),transparent);}
+.kpi.red::before{background:linear-gradient(90deg,var(--red),transparent);}
+
+.kpi-label {
+  font-family:'Share Tech Mono',monospace;font-size:.55rem;
+  letter-spacing:.2em;text-transform:uppercase;color:var(--dim);margin-bottom:6px;
+}
+.kpi-value {
+  font-family:'Orbitron',sans-serif;font-size:1.6rem;font-weight:700;line-height:1;
+}
+.kpi.orange .kpi-value{color:var(--accent2);}
+.kpi.blue   .kpi-value{color:var(--blue);}
+.kpi.green  .kpi-value{color:var(--green);}
+.kpi.yellow .kpi-value{color:var(--yellow);}
+.kpi.purple .kpi-value{color:var(--purple);}
+.kpi.red    .kpi-value{color:var(--red);}
+.kpi-sub {font-size:.65rem;color:var(--dim);margin-top:4px;}
+
+/* chart containers */
+.chart-wrap {position:relative;width:100%;}
+.chart-wrap.h200{height:200px;}
+.chart-wrap.h220{height:220px;}
+.chart-wrap.h260{height:260px;}
+.chart-wrap.h300{height:300px;}
+.chart-wrap.h340{height:340px;}
+
+/* ── TABLE ── */
+.data-table {width:100%;border-collapse:collapse;font-size:.72rem;}
+.data-table th {
+  font-family:'Share Tech Mono',monospace;font-size:.55rem;letter-spacing:.15em;
+  text-transform:uppercase;color:var(--accent);
+  padding:6px 10px;border-bottom:1px solid var(--border);text-align:left;
+}
+.data-table td {
+  padding:7px 10px;border-bottom:1px solid rgba(26,46,62,.5);color:var(--text);
+}
+.data-table tr:hover td{background:rgba(232,82,10,.05);}
+.data-table .num{text-align:right;font-family:'Share Tech Mono',monospace;}
+.badge {
+  display:inline-block;padding:2px 6px;border-radius:2px;
+  font-family:'Share Tech Mono',monospace;font-size:.55rem;letter-spacing:.1em;
+}
+.badge.fresh {background:rgba(45,255,142,.12);color:var(--green);}
+.badge.late  {background:rgba(232,82,10,.15);color:var(--accent2);}
+.badge.last  {background:rgba(255,60,60,.12);color:var(--red);}
+.badge.early {background:rgba(58,175,255,.12);color:var(--blue);}
+.badge.night {background:rgba(176,108,255,.15);color:var(--purple);}
+.badge.bird  {background:rgba(245,200,66,.15);color:var(--yellow);}
+
+/* ── PROGRESS BAR ── */
+.bar-row {
+  display:flex;align-items:center;gap:10px;
+  font-size:.7rem;margin-bottom:10px;
+}
+.bar-label {width:150px;color:var(--text);font-size:.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.bar-track {flex:1;background:rgba(255,255,255,.05);height:8px;border-radius:1px;overflow:hidden;}
+.bar-fill  {height:100%;border-radius:1px;transition:width .6s ease;}
+.bar-val   {width:70px;text-align:right;font-family:'Share Tech Mono',monospace;font-size:.62rem;color:var(--dim);}
+
+/* ── SCATTER ── */
+.bubble-legend {display:flex;gap:14px;margin-top:10px;flex-wrap:wrap;}
+.bubble-legend span {
+  display:flex;align-items:center;gap:5px;
+  font-family:'Share Tech Mono',monospace;font-size:.55rem;color:var(--dim);
+}
+.bubble-legend .dot {width:8px;height:8px;border-radius:50%;}
+
+/* ── SECTION HEADER ── */
+.section-hdr {
+  font-family:'Orbitron',sans-serif;font-size:.75rem;font-weight:700;
+  letter-spacing:.15em;text-transform:uppercase;color:var(--text);
+  margin-bottom:4px;display:flex;align-items:center;gap:12px;
+}
+.section-hdr::after{content:'';flex:1;height:1px;background:var(--border);}
+.section-sub {font-size:.65rem;color:var(--dim);margin-bottom:18px;}
+
+/* footer */
+footer {
+  text-align:center;padding:18px;margin-top:8px;
+  font-family:'Share Tech Mono',monospace;font-size:.58rem;
+  color:var(--dim);border-top:1px solid var(--border);letter-spacing:.1em;
+}
+
+/* pulse dot */
+.pulse {
+  width:6px;height:6px;border-radius:50%;background:var(--green);
+  display:inline-block;animation:pulse 2s infinite;
+}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 4px var(--green)}50%{opacity:.3;box-shadow:none}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="h-logo">
+    <div class="h-hex">
+      <svg viewBox="0 0 46 46" fill="none">
+        <polygon points="23,3 43,14 43,32 23,43 3,32 3,14" stroke="#e8520a" stroke-width="1.5" fill="none"/>
+        <polygon points="23,9 37,17 37,29 23,37 9,29 9,17" stroke="#f59b3c" stroke-width=".8" fill="rgba(232,82,10,.07)"/>
+        <circle cx="23" cy="23" r="4" fill="#e8520a"/>
+      </svg>
+    </div>
+    <div class="h-title">
+      <h1>ARC RAIDERS</h1>
+      <span>Match Log Intelligence · Buried City</span>
+    </div>
+  </div>
+  <div class="h-stats">
+    <div class="h-stat"><span class="val" id="hdr-matches">96</span><span class="lbl">Matches</span></div>
+    <div class="h-stat"><span class="val" id="hdr-total-val">—</span><span class="lbl">Total Looted</span></div>
+    <div class="h-stat"><span class="val" id="hdr-avg-roi">—</span><span class="lbl">Avg ROI</span></div>
+    <div class="h-stat"><span class="val" id="hdr-best">—</span><span class="lbl">Best Match</span></div>
+    <div style="display:flex;align-items:center;gap:6px;font-family:'Share Tech Mono',monospace;font-size:.6rem;color:var(--dim);">
+      <span class="pulse"></span>LIVE DATA
+    </div>
+  </div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" data-tab="overview">// Overview</div>
+  <div class="tab" data-tab="locations">// Locations</div>
+  <div class="tab" data-tab="performance">// Performance</div>
+  <div class="tab" data-tab="events">// Events &amp; Modifiers</div>
+  <div class="tab" data-tab="log">// Match Log</div>
+</div>
+
+<!-- ═══════════════ OVERVIEW ═══════════════ -->
+<div id="page-overview" class="page active">
+<div class="content">
+  <div class="grid-4">
+    <div class="kpi orange">
+      <div class="kpi-label">Total Value Looted</div>
+      <div class="kpi-value" id="kpi-total-loot">—</div>
+      <div class="kpi-sub">across all matches</div>
+    </div>
+    <div class="kpi blue">
+      <div class="kpi-label">Average ROI</div>
+      <div class="kpi-value" id="kpi-avg-roi">—</div>
+      <div class="kpi-sub">return on gear investment</div>
+    </div>
+    <div class="kpi green">
+      <div class="kpi-label">Avg Value / Match</div>
+      <div class="kpi-value" id="kpi-avg-match">—</div>
+      <div class="kpi-sub">active loot matches only</div>
+    </div>
+    <div class="kpi yellow">
+      <div class="kpi-label">Best Single Match</div>
+      <div class="kpi-value" id="kpi-best-match">—</div>
+      <div class="kpi-sub" id="kpi-best-sub">—</div>
+    </div>
+    <div class="kpi purple">
+      <div class="kpi-label">Avg Containers / Run</div>
+      <div class="kpi-value" id="kpi-avg-cont">—</div>
+      <div class="kpi-sub">per match</div>
+    </div>
+    <div class="kpi red">
+      <div class="kpi-label">Avg Extraction %</div>
+      <div class="kpi-value" id="kpi-avg-pct">—</div>
+      <div class="kpi-sub">value taken vs available</div>
+    </div>
+    <div class="kpi blue">
+      <div class="kpi-label">Fresh Spawn Rate</div>
+      <div class="kpi-value" id="kpi-fresh-rate">—</div>
+      <div class="kpi-sub">of loot-positive matches</div>
+    </div>
+    <div class="kpi green">
+      <div class="kpi-label">Avg Match Length</div>
+      <div class="kpi-value" id="kpi-avg-mins">—</div>
+      <div class="kpi-sub">minutes (timed matches)</div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card col-span-2">
+      <div class="card-title">Value Looted Per Match — Cumulative Trend</div>
+      <div class="chart-wrap h260"><canvas id="chart-trend"></canvas></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">ROI Distribution (Active Matches)</div>
+      <div class="chart-wrap h220"><canvas id="chart-roi-dist"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Spawn Timing Breakdown</div>
+      <div class="chart-wrap h220"><canvas id="chart-spawn-donut"></canvas></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ═══════════════ LOCATIONS ═══════════════ -->
+<div id="page-locations" class="page">
+<div class="content">
+
+  <div class="card">
+    <div class="card-title">Avg Value Looted by Spawn Location (active matches)</div>
+    <div class="chart-wrap h300"><canvas id="chart-loc-bar"></canvas></div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">Avg ROI % by Location</div>
+      <div class="chart-wrap h260"><canvas id="chart-loc-roi"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Match Count by Location</div>
+      <div class="chart-wrap h260"><canvas id="chart-loc-count"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Location Efficiency Summary (ranked by avg value)</div>
+    <div id="loc-table-wrap"></div>
+  </div>
+
+</div>
+</div>
+
+<!-- ═══════════════ PERFORMANCE ═══════════════ -->
+<div id="page-performance" class="page">
+<div class="content">
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">Value Taken vs Match Duration (scatter)</div>
+      <div class="chart-wrap h280"><canvas id="chart-scatter"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Extraction % Distribution (active matches)</div>
+      <div class="chart-wrap h280"><canvas id="chart-pct-hist"></canvas></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">Value Taken by Spawn Timing</div>
+      <div class="chart-wrap h240"><canvas id="chart-spawn-val"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">ROI by Spawn Timing</div>
+      <div class="chart-wrap h240"><canvas id="chart-spawn-roi"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Containers Looted vs Value Taken (bubble chart)</div>
+    <div class="chart-wrap h300"><canvas id="chart-bubble"></canvas></div>
+  </div>
+
+</div>
+</div>
+
+<!-- ═══════════════ EVENTS ═══════════════ -->
+<div id="page-events" class="page">
+<div class="content">
+
+  <div class="grid-3">
+    <div class="kpi orange">
+      <div class="kpi-label">Night Raids (active)</div>
+      <div class="kpi-value" id="kpi-night-n">—</div>
+      <div class="kpi-sub" id="kpi-night-avg">avg loot: —</div>
+    </div>
+    <div class="kpi yellow">
+      <div class="kpi-label">Bird City Events (active)</div>
+      <div class="kpi-value" id="kpi-bird-n">—</div>
+      <div class="kpi-sub" id="kpi-bird-avg">avg loot: —</div>
+    </div>
+    <div class="kpi blue">
+      <div class="kpi-label">Standard Matches</div>
+      <div class="kpi-value" id="kpi-std-n">—</div>
+      <div class="kpi-sub" id="kpi-std-avg">avg loot: —</div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">Avg Value by Match Type</div>
+      <div class="chart-wrap h240"><canvas id="chart-event-val"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Avg ROI by Match Type</div>
+      <div class="chart-wrap h240"><canvas id="chart-event-roi"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Bird City vs Night Raid — Avg Containers Available</div>
+    <div class="chart-wrap h240"><canvas id="chart-event-cont"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Event Modifier Rankings (horizontal bar — avg value looted)</div>
+    <div id="event-bars-wrap" style="padding:8px 0;"></div>
+  </div>
+
+</div>
+</div>
+
+<!-- ═══════════════ MATCH LOG ═══════════════ -->
+<div id="page-log" class="page">
+<div class="content">
+  <div class="card">
+    <div class="card-title">Full Match Log</div>
+    <div style="overflow-x:auto;">
+      <table class="data-table" id="match-log-table">
+        <thead>
+          <tr>
+            <th>#</th><th>Location</th><th>Timing</th><th>Type</th>
+            <th class="num">Duration</th><th class="num">Containers</th>
+            <th class="num">Value Taken</th><th class="num">Value Total</th>
+            <th class="num">Extr%</th><th class="num">ROI</th>
+          </tr>
+        </thead>
+        <tbody id="log-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+</div>
+
+<footer>ARC RAIDERS · BURIED CITY INTELLIGENCE PLATFORM · v2.1 · 96 MATCHES ANALYZED · <span class="pulse"></span> SYSTEM ONLINE</footer>
+
+<script>
+// ─── DATA ───────────────────────────────────────────────────────────────────
+const RAW = [{"id":1,"loc":"Highway Tunnel","vt":17220,"vl":10860,"vtot":28080,"roi":294.36,"dph":570150.1,"pct":61.32,"cont":18,"night":false,"bird":false,"mins":5.58,"spawn_time":"Late","gear":5850,"ts":"2026-01-19"},{"id":2,"loc":"South Raider Camp","vt":58690,"vl":13690,"vtot":72380,"roi":958.99,"dph":480268.7,"pct":81.09,"cont":18,"night":false,"bird":false,"mins":6.17,"spawn_time":"Fresh","gear":6120,"ts":"2026-01-19"},{"id":3,"loc":"Warehouse","vt":62012,"vl":17248,"vtot":79260,"roi":1021.61,"dph":432957.6,"pct":78.24,"cont":32,"night":false,"bird":false,"mins":5.48,"spawn_time":"Fresh","gear":6070,"ts":"2026-01-19"},{"id":4,"loc":"Red Tower","vt":53590,"vl":22839,"vtot":76429,"roi":822.06,"dph":410213.4,"pct":70.12,"cont":32,"night":false,"bird":false,"mins":6.65,"spawn_time":"Fresh","gear":6519,"ts":"2026-01-19"},{"id":5,"loc":"Warehouse","vt":21918,"vl":2955,"vtot":24873,"roi":354.03,"dph":0,"pct":88.12,"cont":22,"night":false,"bird":false,"mins":5.23,"spawn_time":"Last","gear":6191,"ts":"2026-01-19"},{"id":6,"loc":"South Raider Camp","vt":42030,"vl":11965,"vtot":53995,"roi":705.56,"dph":0,"pct":77.84,"cont":17,"night":false,"bird":false,"mins":6.02,"spawn_time":"Fresh","gear":5957,"ts":"2026-01-19"},{"id":7,"loc":"Highway Tunnel","vt":45938,"vl":11606,"vtot":57544,"roi":700.17,"dph":0,"pct":79.83,"cont":16,"night":false,"bird":false,"mins":4.78,"spawn_time":"Early","gear":6561,"ts":"2026-01-19"},{"id":8,"loc":"Su Durante Warehouse","vt":39330,"vl":9796,"vtot":49126,"roi":612.43,"dph":0,"pct":80.06,"cont":28,"night":false,"bird":false,"mins":5.97,"spawn_time":"Last","gear":6422,"ts":"2026-01-19"},{"id":9,"loc":"Church Ruins","vt":75590,"vl":36705,"vtot":112295,"roi":1274.7,"dph":0,"pct":67.31,"cont":43,"night":false,"bird":false,"mins":8.23,"spawn_time":"Last","gear":5930,"ts":"2026-01-19"},{"id":10,"loc":"East of Galleria","vt":59794,"vl":16282,"vtot":76076,"roi":1047.55,"dph":0,"pct":78.6,"cont":22,"night":false,"bird":false,"mins":4.63,"spawn_time":"Fresh","gear":5708,"ts":"2026-01-19"},{"id":11,"loc":"South Raider Camp","vt":52086,"vl":16651,"vtot":68737,"roi":793.03,"dph":0,"pct":75.78,"cont":28,"night":false,"bird":false,"mins":6.88,"spawn_time":"Late","gear":6568,"ts":"2026-01-19"},{"id":12,"loc":"Highway Tunnel","vt":44840,"vl":23056,"vtot":67896,"roi":674.18,"dph":0,"pct":66.04,"cont":28,"night":false,"bird":false,"mins":7.45,"spawn_time":"Last","gear":6651,"ts":"2026-01-19"},{"id":13,"loc":"East of Dune's End","vt":38570,"vl":13394,"vtot":51964,"roi":612.61,"dph":0,"pct":74.22,"cont":30,"night":false,"bird":false,"mins":6.37,"spawn_time":"Last","gear":6296,"ts":"2026-01-19"},{"id":14,"loc":"South Raider Camp","vt":50570,"vl":16220,"vtot":66790,"roi":783.3,"dph":0,"pct":75.71,"cont":21,"night":false,"bird":false,"mins":6.87,"spawn_time":"Last","gear":6456,"ts":"2026-01-19"},{"id":15,"loc":"Maintenance Depot","vt":82420,"vl":17870,"vtot":100290,"roi":1269.95,"dph":0,"pct":82.18,"cont":28,"night":false,"bird":false,"mins":8.67,"spawn_time":"Late","gear":6490,"ts":"2026-01-19"},{"id":16,"loc":"Warehouse","vt":41100,"vl":5255,"vtot":46355,"roi":608.44,"dph":0,"pct":88.66,"cont":14,"night":false,"bird":false,"mins":6.42,"spawn_time":"Early","gear":6755,"ts":"2026-01-19"},{"id":17,"loc":"East of Dune's End","vt":48890,"vl":30322,"vtot":79212,"roi":724.3,"dph":0,"pct":61.72,"cont":29,"night":false,"bird":false,"mins":6.17,"spawn_time":"Late","gear":6750,"ts":"2026-01-19"},{"id":18,"loc":"Highway Tunnel","vt":85300,"vl":36382,"vtot":121682,"roi":1335.73,"dph":0,"pct":70.1,"cont":30,"night":false,"bird":false,"mins":6.4,"spawn_time":"Fresh","gear":6386,"ts":"2026-01-19"},{"id":19,"loc":"Highway Tunnel","vt":85760,"vl":31336,"vtot":117096,"roi":1381,"dph":0,"pct":73.24,"cont":31,"night":false,"bird":false,"mins":6.08,"spawn_time":"Late","gear":6210,"ts":"2026-01-19"},{"id":20,"loc":"Highway Tunnel","vt":47690,"vl":18216,"vtot":65906,"roi":666.06,"dph":0,"pct":72.36,"cont":27,"night":false,"bird":false,"mins":5.73,"spawn_time":"Last","gear":7160,"ts":"2026-01-19"},{"id":21,"loc":"Church Ruins","vt":76680,"vl":40001,"vtot":116681,"roi":1190.68,"dph":0,"pct":65.72,"cont":33,"night":false,"bird":false,"mins":7.8,"spawn_time":"Last","gear":6440,"ts":"2026-01-19"},{"id":22,"loc":"Su Durante Warehouse","vt":45770,"vl":18280,"vtot":64050,"roi":767.57,"dph":0,"pct":71.46,"cont":21,"night":false,"bird":false,"mins":5.33,"spawn_time":"Fresh","gear":5963,"ts":"2026-01-19"},{"id":23,"loc":"Church Ruins","vt":85290,"vl":38660,"vtot":123950,"roi":1339.14,"dph":0,"pct":68.81,"cont":35,"night":false,"bird":false,"mins":7.48,"spawn_time":"Fresh","gear":6369,"ts":"2026-01-19"},{"id":24,"loc":"Maintenance Depot","vt":61210,"vl":2510,"vtot":63720,"roi":1025.98,"dph":0,"pct":96.06,"cont":13,"night":false,"bird":false,"mins":5.38,"spawn_time":"Last","gear":5966,"ts":"2026-01-20"},{"id":25,"loc":"East of Dune's End","vt":4080,"vl":650,"vtot":4730,"roi":64.38,"dph":0,"pct":86.26,"cont":6,"night":false,"bird":false,"mins":6.73,"spawn_time":"Last","gear":6337,"ts":"2026-01-20"},{"id":26,"loc":"Warehouse","vt":15410,"vl":8200,"vtot":23610,"roi":245.11,"dph":0,"pct":65.27,"cont":14,"night":false,"bird":false,"mins":5.2,"spawn_time":"Fresh","gear":6287,"ts":"2026-01-20"},{"id":27,"loc":"Warehouse","vt":79810,"vl":13590,"vtot":93400,"roi":1269.44,"dph":0,"pct":85.45,"cont":24,"night":true,"bird":false,"mins":8.25,"spawn_time":"Fresh","gear":6287,"ts":"2026-01-20"},{"id":28,"loc":"East of Dune's End","vt":39878,"vl":4876,"vtot":44754,"roi":573.62,"dph":0,"pct":89.1,"cont":13,"night":true,"bird":false,"mins":4.83,"spawn_time":"Fresh","gear":6952,"ts":"2026-01-20"},{"id":29,"loc":"Maintenance Depot","vt":81644,"vl":8146,"vtot":89790,"roi":1279.29,"dph":0,"pct":90.93,"cont":22,"night":true,"bird":false,"mins":7.32,"spawn_time":"Fresh","gear":6382,"ts":"2026-01-20"},{"id":30,"loc":"Highway Tunnel","vt":42860,"vl":18255,"vtot":61115,"roi":717.56,"dph":0,"pct":70.13,"cont":24,"night":true,"bird":false,"mins":6.18,"spawn_time":"Late","gear":5973,"ts":"2026-01-20"},{"id":31,"loc":"Church Ruins","vt":65950,"vl":23422,"vtot":89372,"roi":1094.06,"dph":0,"pct":73.79,"cont":30,"night":true,"bird":false,"mins":9.33,"spawn_time":"Fresh","gear":6028,"ts":"2026-01-20"},{"id":32,"loc":"South Raider Camp","vt":38320,"vl":3650,"vtot":41970,"roi":609.61,"dph":0,"pct":91.3,"cont":10,"night":true,"bird":false,"mins":4.33,"spawn_time":"Fresh","gear":6286,"ts":"2026-01-20"},{"id":33,"loc":"South Raider Camp","vt":72722,"vl":21232,"vtot":93954,"roi":971.44,"dph":0,"pct":77.4,"cont":26,"night":false,"bird":false,"mins":7.83,"spawn_time":"Fresh","gear":7486,"ts":"2026-01-20"},{"id":34,"loc":"Library","vt":60140,"vl":27287,"vtot":87427,"roi":962.39,"dph":0,"pct":68.79,"cont":25,"night":false,"bird":false,"mins":5.27,"spawn_time":"Fresh","gear":6249,"ts":"2026-01-20"},{"id":35,"loc":"Maintenance Depot","vt":32220,"vl":5480,"vtot":37700,"roi":523.22,"dph":0,"pct":85.46,"cont":9,"night":false,"bird":false,"mins":5.88,"spawn_time":"Late","gear":6158,"ts":"2026-01-20"},{"id":36,"loc":"Cura Casa Store","vt":62440,"vl":24468,"vtot":86908,"roi":930.83,"dph":0,"pct":71.85,"cont":29,"night":false,"bird":false,"mins":6.18,"spawn_time":"Fresh","gear":6708,"ts":"2026-01-20"},{"id":37,"loc":"Highway Tunnel","vt":46770,"vl":17368,"vtot":64138,"roi":717.55,"dph":0,"pct":72.92,"cont":23,"night":false,"bird":false,"mins":5.65,"spawn_time":"Late","gear":6518,"ts":"2026-01-20"},{"id":38,"loc":"Piazza Roma","vt":46110,"vl":15317,"vtot":61427,"roi":737.76,"dph":0,"pct":75.06,"cont":25,"night":false,"bird":false,"mins":4.73,"spawn_time":"Fresh","gear":6250,"ts":"2026-01-21"},{"id":39,"loc":"SW of Plaza Rosa","vt":48830,"vl":11855,"vtot":60685,"roi":734.29,"dph":0,"pct":80.46,"cont":25,"night":false,"bird":false,"mins":6.82,"spawn_time":"Fresh","gear":6650,"ts":"2026-01-21"},{"id":40,"loc":"Piazza Roma","vt":49220,"vl":27448,"vtot":76668,"roi":745.87,"dph":0,"pct":64.2,"cont":26,"night":false,"bird":false,"mins":5.58,"spawn_time":"Fresh","gear":6599,"ts":"2026-01-21"},{"id":41,"loc":"Highway Tunnel","vt":55640,"vl":37679,"vtot":93319,"roi":908.41,"dph":0,"pct":59.62,"cont":30,"night":false,"bird":false,"mins":7.58,"spawn_time":"Late","gear":6125,"ts":"2026-01-21"},{"id":42,"loc":"SW of Plaza Rosa","vt":75660,"vl":30000,"vtot":105660,"roi":1227.25,"dph":0,"pct":71.61,"cont":25,"night":false,"bird":false,"mins":6.75,"spawn_time":"Fresh","gear":6165,"ts":"2026-01-22"},{"id":43,"loc":"Church Ruins","vt":53500,"vl":5526,"vtot":59026,"roi":796.72,"dph":0,"pct":90.64,"cont":14,"night":false,"bird":false,"mins":4.25,"spawn_time":"Fresh","gear":6715,"ts":"2026-01-22"},{"id":44,"loc":"East of Dune's End","vt":37036,"vl":14154,"vtot":51190,"roi":609.24,"dph":0,"pct":72.35,"cont":23,"night":false,"bird":false,"mins":7.27,"spawn_time":"Last","gear":6079,"ts":"2026-01-22"},{"id":45,"loc":"Warehouse","vt":74040,"vl":20260,"vtot":94300,"roi":1228.06,"dph":0,"pct":78.52,"cont":24,"night":false,"bird":false,"mins":7.05,"spawn_time":"Fresh","gear":6029,"ts":"2026-01-22"},{"id":46,"loc":"Maintenance Depot","vt":56840,"vl":2370,"vtot":59210,"roi":1038.93,"dph":0,"pct":96,"cont":15,"night":false,"bird":false,"mins":6.57,"spawn_time":"Late","gear":5471,"ts":"2026-01-22"},{"id":47,"loc":"Library","vt":58085,"vl":9429,"vtot":67514,"roi":956.76,"dph":0,"pct":86.03,"cont":29,"night":false,"bird":false,"mins":8.07,"spawn_time":"Fresh","gear":6071,"ts":"2026-01-22"},{"id":48,"loc":"Highway Tunnel","vt":45840,"vl":6081,"vtot":51921,"roi":751.35,"dph":0,"pct":88.29,"cont":16,"night":false,"bird":false,"mins":5.93,"spawn_time":"Late","gear":6101,"ts":"2026-01-22"},{"id":49,"loc":"Maintenance Depot","vt":71220,"vl":11510,"vtot":82730,"roi":1043.06,"dph":0,"pct":86.09,"cont":19,"night":false,"bird":false,"mins":9.6,"spawn_time":"Last","gear":6828,"ts":"2026-01-22"},{"id":50,"loc":"Warehouse","vt":52770,"vl":10280,"vtot":63050,"roi":814.1,"dph":0,"pct":83.7,"cont":14,"night":false,"bird":false,"mins":6.12,"spawn_time":"Fresh","gear":6482,"ts":"2026-01-22"},{"id":51,"loc":"Maintenance Depot","vt":69570,"vl":9520,"vtot":79090,"roi":1131.04,"dph":0,"pct":87.96,"cont":28,"night":false,"bird":false,"mins":8.72,"spawn_time":"Late","gear":6151,"ts":"2026-01-22"},{"id":52,"loc":"Warehouse","vt":87230,"vl":23294,"vtot":110524,"roi":1419.3,"dph":0,"pct":78.92,"cont":28,"night":false,"bird":false,"mins":9.22,"spawn_time":"Fresh","gear":6146,"ts":"2026-01-22"},{"id":53,"loc":"Library","vt":45790,"vl":27060,"vtot":72850,"roi":710.14,"dph":0,"pct":62.86,"cont":30,"night":false,"bird":false,"mins":7.37,"spawn_time":"Fresh","gear":6448,"ts":"2026-01-22"},{"id":54,"loc":"Library","vt":63760,"vl":29426,"vtot":93186,"roi":981.22,"dph":0,"pct":68.42,"cont":30,"night":false,"bird":false,"mins":5.95,"spawn_time":"Fresh","gear":6498,"ts":"2026-01-22"},{"id":55,"loc":"East of Dune's End","vt":58470,"vl":17011,"vtot":75481,"roi":899.82,"dph":0,"pct":77.46,"cont":23,"night":false,"bird":false,"mins":5.57,"spawn_time":"Fresh","gear":6498,"ts":"2026-01-22"},{"id":56,"loc":"Highway Tunnel","vt":72490,"vl":21050,"vtot":93540,"roi":1118.85,"dph":0,"pct":77.5,"cont":27,"night":false,"bird":false,"mins":6.17,"spawn_time":"Fresh","gear":6479,"ts":"2026-01-24"},{"id":57,"loc":"Su Durante Warehouse","vt":74782,"vl":39628,"vtot":114410,"roi":1199.39,"dph":0,"pct":65.36,"cont":38,"night":false,"bird":false,"mins":9.82,"spawn_time":"Late","gear":6235,"ts":"2026-01-24"},{"id":58,"loc":"East of Dune's End","vt":75670,"vl":47886,"vtot":123556,"roi":1186.42,"dph":0,"pct":61.24,"cont":48,"night":false,"bird":false,"mins":9.58,"spawn_time":"Fresh","gear":6378,"ts":"2026-01-29"},{"id":59,"loc":"Church Ruins","vt":89430,"vl":59479,"vtot":148909,"roi":1473.8,"dph":0,"pct":60.06,"cont":57,"night":false,"bird":false,"mins":10.23,"spawn_time":"Fresh","gear":6068,"ts":"2026-01-29"},{"id":60,"loc":"Highway Tunnel","vt":85470,"vl":72180,"vtot":157650,"roi":1210.11,"dph":0,"pct":54.22,"cont":58,"night":false,"bird":false,"mins":12.15,"spawn_time":"Fresh","gear":7063,"ts":"2026-01-29"},{"id":61,"loc":"Library","vt":90570,"vl":227601,"vtot":318171,"roi":1354.22,"dph":0,"pct":28.47,"cont":102,"night":false,"bird":true,"mins":27.62,"spawn_time":"Fresh","gear":6688,"ts":"2026-01-31"},{"id":62,"loc":"Church Ruins","vt":33750,"vl":11450,"vtot":45200,"roi":489.7,"dph":0,"pct":74.67,"cont":10,"night":false,"bird":false,"mins":0,"spawn_time":"Late","gear":6892,"ts":"2026-01-31"},{"id":63,"loc":"Cura Casa Store","vt":47150,"vl":40428,"vtot":87578,"roi":725.61,"dph":0,"pct":53.84,"cont":24,"night":false,"bird":false,"mins":5.97,"spawn_time":"Fresh","gear":6498,"ts":"2026-01-31"},{"id":64,"loc":"Abandoned Highway Camp","vt":39660,"vl":26266,"vtot":65926,"roi":552.98,"dph":0,"pct":60.16,"cont":15,"night":false,"bird":false,"mins":5.33,"spawn_time":"Last","gear":7172,"ts":"2026-01-31"},{"id":65,"loc":"North of Dune's End","vt":57690,"vl":20586,"vtot":78276,"roi":806.18,"dph":0,"pct":73.7,"cont":18,"night":false,"bird":false,"mins":5.13,"spawn_time":"Fresh","gear":7156,"ts":"2026-01-31"},{"id":66,"loc":"Warehouse","vt":24640,"vl":5710,"vtot":30350,"roi":346.94,"dph":0,"pct":81.19,"cont":10,"night":false,"bird":false,"mins":0,"spawn_time":"Fresh","gear":7102,"ts":"2026-01-31"},{"id":67,"loc":"Warehouse","vt":33300,"vl":10180,"vtot":43480,"roi":469.15,"dph":0,"pct":76.59,"cont":11,"night":false,"bird":false,"mins":6.02,"spawn_time":"Last","gear":7098,"ts":"2026-01-31"},{"id":68,"loc":"Church Ruins","vt":71240,"vl":28357,"vtot":99597,"roi":1005.93,"dph":0,"pct":71.53,"cont":27,"night":false,"bird":false,"mins":7.55,"spawn_time":"Fresh","gear":7082,"ts":"2026-01-31"},{"id":69,"loc":"Highway Tunnel","vt":29750,"vl":21610,"vtot":51360,"roi":476.92,"dph":0,"pct":57.92,"cont":14,"night":false,"bird":false,"mins":8.4,"spawn_time":"Late","gear":6238,"ts":"2026-01-31"},{"id":70,"loc":"SW of Plaza Rosa","vt":66304,"vl":28396,"vtot":94700,"roi":1086.59,"dph":0,"pct":70.01,"cont":20,"night":false,"bird":false,"mins":5.57,"spawn_time":"Fresh","gear":6102,"ts":"2026-01-31"},{"id":71,"loc":"Warehouse","vt":56730,"vl":42916,"vtot":99646,"roi":830.24,"dph":0,"pct":56.93,"cont":20,"night":false,"bird":true,"mins":0,"spawn_time":"Late","gear":6833,"ts":"2026-01-31"},{"id":72,"loc":"Warehouse","vt":49660,"vl":23219,"vtot":72879,"roi":688,"dph":0,"pct":68.14,"cont":18,"night":false,"bird":true,"mins":8.63,"spawn_time":"Last","gear":7218,"ts":"2026-01-31"},{"id":73,"loc":"Warehouse","vt":74850,"vl":45880,"vtot":120730,"roi":949.15,"dph":0,"pct":62,"cont":27,"night":false,"bird":true,"mins":10.07,"spawn_time":"Last","gear":7886,"ts":"2026-01-31"},{"id":74,"loc":"Library","vt":110440,"vl":152926,"vtot":263366,"roi":1507.1,"dph":0,"pct":41.93,"cont":109,"night":false,"bird":true,"mins":23.67,"spawn_time":"Fresh","gear":7328,"ts":"2026-01-31"},{"id":75,"loc":"SW of Plaza Rosa","vt":0,"vl":176079,"vtot":176079,"roi":0,"dph":0,"pct":0,"cont":41,"night":false,"bird":false,"mins":0,"spawn_time":"Fresh","gear":7049,"ts":"2026-01-31"},{"id":76,"loc":"Su Durante Warehouse","vt":0,"vl":244294,"vtot":244294,"roi":0,"dph":0,"pct":0,"cont":82,"night":false,"bird":false,"mins":24.85,"spawn_time":"Early","gear":0,"ts":"2026-01-31"},{"id":77,"loc":"East of Dune's End","vt":0,"vl":12770,"vtot":12770,"roi":0,"dph":0,"pct":0,"cont":5,"night":false,"bird":false,"mins":0,"spawn_time":"Late","gear":6097,"ts":"2026-01-31"},{"id":78,"loc":"Church Ruins","vt":0,"vl":124236,"vtot":124236,"roi":0,"dph":0,"pct":0,"cont":30,"night":false,"bird":false,"mins":8.7,"spawn_time":"Fresh","gear":6798,"ts":"2026-01-31"},{"id":79,"loc":"Church Ruins","vt":0,"vl":158438,"vtot":158438,"roi":0,"dph":0,"pct":0,"cont":38,"night":false,"bird":false,"mins":14.65,"spawn_time":"Last","gear":6921,"ts":"2026-01-31"},{"id":80,"loc":"Highway Tunnel","vt":0,"vl":93889,"vtot":93889,"roi":0,"dph":0,"pct":0,"cont":22,"night":false,"bird":false,"mins":7.32,"spawn_time":"Late","gear":6898,"ts":"2026-01-31"},{"id":81,"loc":"Gas Station","vt":0,"vl":210429,"vtot":210429,"roi":0,"dph":0,"pct":0,"cont":82,"night":true,"bird":false,"mins":15.02,"spawn_time":"Fresh","gear":7741,"ts":"2026-02-01"},{"id":82,"loc":"East of Dune's End","vt":0,"vl":84860,"vtot":84860,"roi":0,"dph":0,"pct":0,"cont":29,"night":true,"bird":false,"mins":0,"spawn_time":"Last","gear":6929,"ts":"2026-02-01"},{"id":83,"loc":"Highway Tunnel","vt":0,"vl":114695,"vtot":114695,"roi":0,"dph":0,"pct":0,"cont":41,"night":true,"bird":false,"mins":0,"spawn_time":"Last","gear":0,"ts":"2026-02-01"},{"id":84,"loc":"Church Ruins","vt":0,"vl":19230,"vtot":19230,"roi":0,"dph":0,"pct":0,"cont":7,"night":true,"bird":false,"mins":0,"spawn_time":"Last","gear":0,"ts":"2026-02-01"},{"id":85,"loc":"Warehouse","vt":0,"vl":32982,"vtot":32982,"roi":0,"dph":0,"pct":0,"cont":6,"night":true,"bird":false,"mins":0,"spawn_time":"Late","gear":0,"ts":"2026-02-01"},{"id":86,"loc":"Maintenance Depot","vt":81390,"vl":16306,"vtot":97696,"roi":0,"dph":0,"pct":83.31,"cont":22,"night":false,"bird":false,"mins":7.08,"spawn_time":"Late","gear":0,"ts":"2026-02-01"},{"id":87,"loc":"Warehouse","vt":0,"vl":54932,"vtot":54932,"roi":0,"dph":0,"pct":0,"cont":17,"night":false,"bird":false,"mins":7.37,"spawn_time":"Last","gear":0,"ts":"2026-02-01"},{"id":88,"loc":"North of Dune's End","vt":0,"vl":245958,"vtot":245958,"roi":0,"dph":0,"pct":0,"cont":84,"night":false,"bird":true,"mins":0,"spawn_time":"Fresh","gear":0,"ts":"2026-02-01"},{"id":89,"loc":"Piazza Roma","vt":0,"vl":101570,"vtot":101570,"roi":0,"dph":0,"pct":0,"cont":24,"night":false,"bird":false,"mins":0,"spawn_time":"Fresh","gear":0,"ts":"2026-02-01"},{"id":90,"loc":"Warehouse","vt":0,"vl":215130,"vtot":215130,"roi":0,"dph":0,"pct":0,"cont":63,"night":false,"bird":false,"mins":0,"spawn_time":"Fresh","gear":0,"ts":"2026-02-01"},{"id":91,"loc":"Main Street","vt":0,"vl":54038,"vtot":54038,"roi":0,"dph":0,"pct":0,"cont":13,"night":false,"bird":false,"mins":0,"spawn_time":"Fresh","gear":0,"ts":"2026-02-01"},{"id":92,"loc":"Su Durante Warehouse","vt":0,"vl":351786,"vtot":351786,"roi":0,"dph":0,"pct":0,"cont":111,"night":false,"bird":false,"mins":0,"spawn_time":"Fresh","gear":0,"ts":"2026-02-01"},{"id":93,"loc":"Su Durante Warehouse","vt":0,"vl":27760,"vtot":27760,"roi":0,"dph":0,"pct":0,"cont":14,"night":true,"bird":false,"mins":0,"spawn_time":"Last","gear":0,"ts":"2026-02-01"},{"id":94,"loc":"Gas Station","vt":0,"vl":355417,"vtot":355417,"roi":0,"dph":0,"pct":0,"cont":123,"night":true,"bird":false,"mins":0,"spawn_time":"Fresh","gear":0,"ts":"2026-02-01"},{"id":95,"loc":"SW of Plaza Rosa","vt":0,"vl":234829,"vtot":234829,"roi":0,"dph":0,"pct":0,"cont":77,"night":false,"bird":false,"mins":0,"spawn_time":"Fresh","gear":0,"ts":"2026-02-01"},{"id":96,"loc":"South Raider Camp","vt":0,"vl":99366,"vtot":99366,"roi":0,"dph":0,"pct":0,"cont":26,"night":false,"bird":false,"mins":0,"spawn_time":"Fresh","gear":0,"ts":"2026-02-01"}];
+
+const ACTIVE = RAW.filter(r=>r.vt>0);
+
+// helpers
+const avg = arr => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : 0;
+const sum = arr => arr.reduce((a,b)=>a+b,0);
+const fmt = n => n>=1e6 ? (n/1e6).toFixed(2)+'M' : n>=1e3 ? (n/1e3).toFixed(0)+'K' : n.toFixed(0);
+const pct = n => n.toFixed(1)+'%';
+
+// ─── CHART DEFAULTS ────────────────────────────────────────────────────────
+Chart.defaults.color='#5a7080';
+Chart.defaults.borderColor='rgba(26,46,62,0.8)';
+Chart.defaults.font.family="'Share Tech Mono', monospace";
+Chart.defaults.font.size=10;
+
+const PALETTE = {
+  orange:'rgba(232,82,10,0.85)',
+  orange2:'rgba(245,155,60,0.85)',
+  blue:'rgba(58,175,255,0.85)',
+  green:'rgba(45,255,142,0.85)',
+  yellow:'rgba(245,200,66,0.85)',
+  purple:'rgba(176,108,255,0.85)',
+  red:'rgba(255,60,60,0.85)',
+  dim:'rgba(90,112,128,0.4)',
+};
+
+function makeGradient(ctx, c1, c2) {
+  const g = ctx.createLinearGradient(0,0,0,300);
+  g.addColorStop(0,c1); g.addColorStop(1,c2); return g;
+}
+
+// ─── HEADER KPIs ──────────────────────────────────────────────────────────
+const totalLoot = sum(ACTIVE.map(r=>r.vt));
+const avgRoi = avg(ACTIVE.filter(r=>r.roi>0).map(r=>r.roi));
+const bestMatch = ACTIVE.reduce((a,b)=>b.vt>a.vt?b:a);
+
+document.getElementById('hdr-total-val').textContent = fmt(totalLoot);
+document.getElementById('hdr-avg-roi').textContent = pct(avgRoi);
+document.getElementById('hdr-best').textContent = fmt(bestMatch.vt);
+document.getElementById('hdr-matches').textContent = RAW.length;
+
+// ─── OVERVIEW KPIs ─────────────────────────────────────────────────────────
+document.getElementById('kpi-total-loot').textContent = fmt(totalLoot);
+document.getElementById('kpi-avg-roi').textContent = pct(avgRoi);
+document.getElementById('kpi-avg-match').textContent = fmt(avg(ACTIVE.map(r=>r.vt)));
+document.getElementById('kpi-best-match').textContent = fmt(bestMatch.vt);
+document.getElementById('kpi-best-sub').textContent = '#'+bestMatch.id+' · '+bestMatch.loc;
+document.getElementById('kpi-avg-cont').textContent = avg(ACTIVE.map(r=>r.cont)).toFixed(1);
+document.getElementById('kpi-avg-pct').textContent = pct(avg(ACTIVE.filter(r=>r.pct>0).map(r=>r.pct)));
+const freshCount = ACTIVE.filter(r=>r.spawn_time==='Fresh').length;
+document.getElementById('kpi-fresh-rate').textContent = pct(freshCount/ACTIVE.length*100);
+const timedMins = ACTIVE.filter(r=>r.mins>0);
+document.getElementById('kpi-avg-mins').textContent = avg(timedMins.map(r=>r.mins)).toFixed(1)+'m';
+
+// ─── CHART: TREND ──────────────────────────────────────────────────────────
+{
+  const sorted = [...ACTIVE].sort((a,b)=>a.id-b.id);
+  let cumul=0; const cumulData=sorted.map(r=>{cumul+=r.vt;return cumul;});
+  const ctx=document.getElementById('chart-trend').getContext('2d');
+  new Chart(ctx,{
+    type:'line',
+    data:{
+      labels:sorted.map(r=>'#'+r.id),
+      datasets:[
+        {label:'Cumulative Loot',data:cumulData,borderColor:'#e8520a',borderWidth:2,fill:true,
+         backgroundColor:(ctx2)=>{ const g=ctx2.chart.ctx.createLinearGradient(0,0,0,260);g.addColorStop(0,'rgba(232,82,10,0.25)');g.addColorStop(1,'rgba(232,82,10,0)');return g;},
+         tension:.4,pointRadius:0,yAxisID:'y2'},
+        {label:'Value Taken',data:sorted.map(r=>r.vt),borderColor:'#f59b3c',borderWidth:1.5,
+         backgroundColor:'rgba(245,155,60,0.06)',fill:true,tension:.3,pointRadius:2,pointHoverRadius:5,yAxisID:'y'}
+      ]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{legend:{labels:{color:'#5a7080',boxWidth:10}},tooltip:{backgroundColor:'rgba(11,18,24,0.95)',borderColor:'#1a2e3e',borderWidth:1}},
+      scales:{
+        x:{ticks:{maxTicksLimit:15,color:'#3a5060'},grid:{color:'rgba(26,46,62,0.4)'}},
+        y:{position:'left',ticks:{callback:v=>fmt(v),color:'#f59b3c'},grid:{color:'rgba(26,46,62,0.4)'}},
+        y2:{position:'right',ticks:{callback:v=>fmt(v),color:'#e8520a'},grid:{drawOnChartArea:false}}
+      }
+    }
+  });
+}
+
+// ─── CHART: ROI DIST ───────────────────────────────────────────────────────
+{
+  const rois = ACTIVE.filter(r=>r.roi>0).map(r=>r.roi);
+  const bins=['<300','300-500','500-700','700-900','900-1100','1100-1300','>1300'];
+  const counts=[0,0,0,0,0,0,0];
+  rois.forEach(r=>{
+    if(r<300) counts[0]++;
+    else if(r<500) counts[1]++;
+    else if(r<700) counts[2]++;
+    else if(r<900) counts[3]++;
+    else if(r<1100) counts[4]++;
+    else if(r<1300) counts[5]++;
+    else counts[6]++;
+  });
+  new Chart(document.getElementById('chart-roi-dist'),{
+    type:'bar',
+    data:{labels:bins,datasets:[{label:'Matches',data:counts,
+      backgroundColor:['#3a2010','#5a3015','#804020','#a85225','#c86030','#e8520a','#f59b3c'],
+      borderColor:'#e8520a',borderWidth:1}]},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{backgroundColor:'rgba(11,18,24,0.95)',borderColor:'#1a2e3e',borderWidth:1}},
+      scales:{
+        x:{grid:{color:'rgba(26,46,62,0.4)'}},
+        y:{ticks:{stepSize:1},grid:{color:'rgba(26,46,62,0.4)'}}
+      }
+    }
+  });
+}
+
+// ─── CHART: SPAWN DONUT ────────────────────────────────────────────────────
+{
+  const counts={Fresh:0,Late:0,Last:0,Early:0};
+  ACTIVE.forEach(r=>{if(r.spawn_time&&counts[r.spawn_time]!==undefined)counts[r.spawn_time]++;});
+  new Chart(document.getElementById('chart-spawn-donut'),{
+    type:'doughnut',
+    data:{
+      labels:Object.keys(counts),
+      datasets:[{data:Object.values(counts),
+        backgroundColor:['#2dff8e','#e8520a','#ff3c3c','#3aafff'],
+        borderColor:'#0b1218',borderWidth:3}]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      cutout:'65%',
+      plugins:{
+        legend:{position:'right',labels:{color:'#c8d8e4',padding:12,boxWidth:12}},
+        tooltip:{backgroundColor:'rgba(11,18,24,0.95)',borderColor:'#1a2e3e',borderWidth:1}
+      }
+    }
+  });
+}
+
+// ─── LOCATIONS ─────────────────────────────────────────────────────────────
+{
+  const locMap={};
+  ACTIVE.forEach(r=>{
+    if(!r.loc)return;
+    if(!locMap[r.loc])locMap[r.loc]={n:0,vt:0,roi:0,cont:0,dph:0,pct:0};
+    locMap[r.loc].n++; locMap[r.loc].vt+=r.vt; locMap[r.loc].roi+=r.roi;
+    locMap[r.loc].cont+=r.cont; locMap[r.loc].pct+=r.pct;
+  });
+  const locs=Object.entries(locMap).map(([k,v])=>({
+    loc:k,n:v.n,avgVt:v.vt/v.n,avgRoi:v.roi/v.n,avgCont:v.cont/v.n,avgPct:v.pct/v.n
+  })).sort((a,b)=>b.avgVt-a.avgVt);
+
+  // bar chart - avg val
+  {
+    const labels=locs.map(l=>l.loc.replace("East of ","E. ").replace("South ","S. ").replace("North of ","N. ").replace("Maintenance","Maint.").replace("Abandoned Highway Camp","Aband. Hwy"));
+    const vals=locs.map(l=>l.avgVt);
+    const maxV=Math.max(...vals);
+    const ctx=document.getElementById('chart-loc-bar').getContext('2d');
+    new Chart(ctx,{
+      type:'bar',
+      data:{labels,datasets:[{label:'Avg Value Taken',data:vals,
+        backgroundColor:vals.map(v=>`rgba(232,82,10,${0.3+0.7*(v/maxV)})`),
+        borderColor:'#e8520a',borderWidth:1}]},
+      options:{
+        responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'Avg: '+fmt(c.raw)},backgroundColor:'rgba(11,18,24,0.95)',borderColor:'#1a2e3e',borderWidth:1}},
+        scales:{
+          x:{ticks:{maxRotation:40,color:'#5a7080',font:{size:9}},grid:{color:'rgba(26,46,62,0.4)'}},
+          y:{ticks:{callback:v=>fmt(v)},grid:{color:'rgba(26,46,62,0.4)'}}
+        }
+      }
+    });
+  }
+
+  // ROI by location
+  {
+    const lRoi=[...locs].sort((a,b)=>b.avgRoi-a.avgRoi);
+    const labels=lRoi.map(l=>l.loc.replace(/East of |North of |South /g,'').substring(0,12));
+    new Chart(document.getElementById('chart-loc-roi'),{
+      type:'bar',
+      data:{labels,datasets:[{label:'Avg ROI %',data:lRoi.map(l=>l.avgRoi),
+        backgroundColor:'rgba(58,175,255,0.6)',borderColor:'#3aafff',borderWidth:1}]},
+      options:{
+        responsive:true,maintainAspectRatio:false,indexAxis:'y',
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>pct(c.raw)},backgroundColor:'rgba(11,18,24,0.95)'}},
+        scales:{
+          x:{ticks:{callback:v=>v+'%'},grid:{color:'rgba(26,46,62,0.4)'}},
+          y:{ticks:{color:'#c8d8e4',font:{size:9}},grid:{color:'rgba(26,46,62,0.3)'}}
+        }
+      }
+    });
+  }
+
+  // Match count
+  {
+    const lCount=[...locs].sort((a,b)=>b.n-a.n);
+    new Chart(document.getElementById('chart-loc-count'),{
+      type:'bar',
+      data:{labels:lCount.map(l=>l.loc.replace(/East of |North of /g,'').substring(0,12)),
+        datasets:[{label:'Matches',data:lCount.map(l=>l.n),
+          backgroundColor:'rgba(245,200,66,0.6)',borderColor:'#f5c842',borderWidth:1}]},
+      options:{
+        responsive:true,maintainAspectRatio:false,indexAxis:'y',
+        plugins:{legend:{display:false},tooltip:{backgroundColor:'rgba(11,18,24,0.95)'}},
+        scales:{
+          x:{ticks:{stepSize:1},grid:{color:'rgba(26,46,62,0.4)'}},
+          y:{ticks:{color:'#c8d8e4',font:{size:9}},grid:{color:'rgba(26,46,62,0.3)'}}
+        }
+      }
+    });
+  }
+
+  // Locations table
+  const maxVT=Math.max(...locs.map(l=>l.avgVt));
+  const wrap=document.getElementById('loc-table-wrap');
+  wrap.innerHTML=`<table class="data-table" style="width:100%">
+    <thead><tr><th>#</th><th>Location</th><th class="num">Matches</th><th class="num">Avg Value</th><th class="num">Avg ROI</th><th class="num">Avg Extr%</th><th class="num">Avg Containers</th><th style="width:120px">Value Bar</th></tr></thead>
+    <tbody>${locs.map((l,i)=>`<tr>
+      <td style="color:var(--dim)">${i+1}</td>
+      <td>${l.loc}</td>
+      <td class="num">${l.n}</td>
+      <td class="num" style="color:var(--accent2)">${fmt(l.avgVt)}</td>
+      <td class="num" style="color:var(--blue)">${pct(l.avgRoi)}</td>
+      <td class="num" style="color:var(--green)">${pct(l.avgPct)}</td>
+      <td class="num" style="color:var(--yellow)">${l.avgCont.toFixed(1)}</td>
+      <td><div style="height:6px;background:rgba(255,255,255,.05);border-radius:1px;overflow:hidden"><div style="width:${(l.avgVt/maxVT*100).toFixed(0)}%;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))"></div></div></td>
+    </tr>`).join('')}</tbody></table>`;
+}
+
+// ─── PERFORMANCE ───────────────────────────────────────────────────────────
+{
+  // Scatter: value vs duration
+  const timed=ACTIVE.filter(r=>r.mins>0);
+  new Chart(document.getElementById('chart-scatter'),{
+    type:'scatter',
+    data:{datasets:[
+      {label:'Normal',data:timed.filter(r=>!r.night&&!r.bird).map(r=>({x:r.mins,y:r.vt,id:r.id})),
+        backgroundColor:'rgba(232,82,10,0.7)',pointRadius:5,pointHoverRadius:7},
+      {label:'Night Raid',data:timed.filter(r=>r.night).map(r=>({x:r.mins,y:r.vt})),
+        backgroundColor:'rgba(176,108,255,0.85)',pointRadius:6,pointHoverRadius:8},
+      {label:'Bird City',data:timed.filter(r=>r.bird).map(r=>({x:r.mins,y:r.vt})),
+        backgroundColor:'rgba(245,200,66,0.85)',pointRadius:6,pointHoverRadius:8},
+    ]},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{tooltip:{callbacks:{label:c=>`#${c.raw.id||''} · ${c.raw.x.toFixed(1)}min · ${fmt(c.raw.y)}`},backgroundColor:'rgba(11,18,24,0.95)'},
+        legend:{labels:{color:'#c8d8e4'}}},
+      scales:{
+        x:{title:{display:true,text:'Duration (minutes)',color:'#5a7080'},ticks:{callback:v=>v+'m'},grid:{color:'rgba(26,46,62,0.4)'}},
+        y:{title:{display:true,text:'Value Taken',color:'#5a7080'},ticks:{callback:v=>fmt(v)},grid:{color:'rgba(26,46,62,0.4)'}}
+      }
+    }
+  });
+}
+{
+  // Extraction % histogram
+  const pcts=ACTIVE.filter(r=>r.pct>0).map(r=>r.pct);
+  const bins=['<40','40-50','50-60','60-70','70-80','80-90','90-100'];
+  const cnts=[0,0,0,0,0,0,0];
+  pcts.forEach(p=>{
+    const i=p<40?0:p<50?1:p<60?2:p<70?3:p<80?4:p<90?5:6;
+    cnts[i]++;
+  });
+  new Chart(document.getElementById('chart-pct-hist'),{
+    type:'bar',
+    data:{labels:bins,datasets:[{label:'Matches',data:cnts,
+      backgroundColor:'rgba(45,255,142,0.5)',borderColor:'#2dff8e',borderWidth:1}]},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{backgroundColor:'rgba(11,18,24,0.95)'}},
+      scales:{x:{grid:{color:'rgba(26,46,62,0.4)'}},y:{grid:{color:'rgba(26,46,62,0.4)'}}}
+    }
+  });
+}
+{
+  // Spawn timing: value
+  const types=['Fresh','Late','Last','Early'];
+  const colors=['rgba(45,255,142,0.7)','rgba(232,82,10,0.7)','rgba(255,60,60,0.7)','rgba(58,175,255,0.7)'];
+  const avgVals=types.map(t=>{const rs=ACTIVE.filter(r=>r.spawn_time===t);return rs.length?avg(rs.map(r=>r.vt)):0;});
+  const cnts=types.map(t=>ACTIVE.filter(r=>r.spawn_time===t).length);
+  new Chart(document.getElementById('chart-spawn-val'),{
+    type:'bar',
+    data:{labels:types.map((t,i)=>t+' (n='+cnts[i]+')'),datasets:[{label:'Avg Value',data:avgVals,backgroundColor:colors,borderWidth:1}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>fmt(c.raw)},backgroundColor:'rgba(11,18,24,0.95)'}},
+      scales:{x:{grid:{color:'rgba(26,46,62,0.4)'}},y:{ticks:{callback:v=>fmt(v)},grid:{color:'rgba(26,46,62,0.4)'}}}}
+  });
+  // ROI
+  const avgRois=types.map(t=>{const rs=ACTIVE.filter(r=>r.spawn_time===t&&r.roi>0);return rs.length?avg(rs.map(r=>r.roi)):0;});
+  new Chart(document.getElementById('chart-spawn-roi'),{
+    type:'bar',
+    data:{labels:types,datasets:[{label:'Avg ROI %',data:avgRois,backgroundColor:colors,borderWidth:1}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>pct(c.raw)},backgroundColor:'rgba(11,18,24,0.95)'}},
+      scales:{x:{grid:{color:'rgba(26,46,62,0.4)'}},y:{ticks:{callback:v=>v+'%'},grid:{color:'rgba(26,46,62,0.4)'}}}}
+  });
+}
+{
+  // Bubble: containers vs value
+  const data=ACTIVE.map(r=>({x:r.cont,y:r.vt,r:Math.max(3,Math.min(12,r.mins*0.6))}));
+  new Chart(document.getElementById('chart-bubble'),{
+    type:'bubble',
+    data:{datasets:[
+      {label:'Normal',data:ACTIVE.filter(r=>!r.night&&!r.bird).map(r=>({x:r.cont,y:r.vt,r:Math.max(3,Math.min(10,r.mins||4))})),backgroundColor:'rgba(232,82,10,0.6)'},
+      {label:'Night Raid',data:ACTIVE.filter(r=>r.night).map(r=>({x:r.cont,y:r.vt,r:7})),backgroundColor:'rgba(176,108,255,0.8)'},
+      {label:'Bird City',data:ACTIVE.filter(r=>r.bird).map(r=>({x:r.cont,y:r.vt,r:9})),backgroundColor:'rgba(245,200,66,0.8)'},
+    ]},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#c8d8e4'}},tooltip:{callbacks:{label:c=>`${c.dataset.label} · Cont:${c.raw.x} · Val:${fmt(c.raw.y)}`},backgroundColor:'rgba(11,18,24,0.95)'}},
+      scales:{
+        x:{title:{display:true,text:'Containers',color:'#5a7080'},grid:{color:'rgba(26,46,62,0.4)'}},
+        y:{title:{display:true,text:'Value Taken',color:'#5a7080'},ticks:{callback:v=>fmt(v)},grid:{color:'rgba(26,46,62,0.4)'}}
+      }
+    }
+  });
+}
+
+// ─── EVENTS ────────────────────────────────────────────────────────────────
+{
+  const nightA=ACTIVE.filter(r=>r.night), birdA=ACTIVE.filter(r=>r.bird), stdA=ACTIVE.filter(r=>!r.night&&!r.bird);
+  const nightAll=RAW.filter(r=>r.night), birdAll=RAW.filter(r=>r.bird), stdAll=RAW.filter(r=>!r.night&&!r.bird&&r.vtot>0);
+
+  document.getElementById('kpi-night-n').textContent = nightA.length;
+  document.getElementById('kpi-night-avg').textContent = 'avg loot: '+fmt(avg(nightA.map(r=>r.vt)));
+  document.getElementById('kpi-bird-n').textContent = birdA.length;
+  document.getElementById('kpi-bird-avg').textContent = 'avg loot: '+fmt(avg(birdA.map(r=>r.vt)));
+  document.getElementById('kpi-std-n').textContent = stdA.length;
+  document.getElementById('kpi-std-avg').textContent = 'avg loot: '+fmt(avg(stdA.map(r=>r.vt)));
+
+  const labels=['Standard','Night Raid','Bird City'];
+  const avgs=[avg(stdA.map(r=>r.vt)),avg(nightA.map(r=>r.vt)),avg(birdA.map(r=>r.vt))];
+  const roiAvgs=[avg(stdA.filter(r=>r.roi>0).map(r=>r.roi)),avg(nightA.filter(r=>r.roi>0).map(r=>r.roi)),avg(birdA.filter(r=>r.roi>0).map(r=>r.roi))];
+  const contAvgs=[avg(stdAll.map(r=>r.cont)),avg(nightAll.map(r=>r.cont)),avg(birdAll.map(r=>r.cont))];
+
+  new Chart(document.getElementById('chart-event-val'),{
+    type:'bar',
+    data:{labels,datasets:[{label:'Avg Value Taken',data:avgs,
+      backgroundColor:['rgba(58,175,255,0.6)','rgba(176,108,255,0.6)','rgba(245,200,66,0.6)'],
+      borderColor:['#3aafff','#b06cff','#f5c842'],borderWidth:1}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>fmt(c.raw)},backgroundColor:'rgba(11,18,24,0.95)'}},
+      scales:{x:{grid:{color:'rgba(26,46,62,0.4)'}},y:{ticks:{callback:v=>fmt(v)},grid:{color:'rgba(26,46,62,0.4)'}}}}
+  });
+  new Chart(document.getElementById('chart-event-roi'),{
+    type:'bar',
+    data:{labels,datasets:[{label:'Avg ROI %',data:roiAvgs,
+      backgroundColor:['rgba(58,175,255,0.6)','rgba(176,108,255,0.6)','rgba(245,200,66,0.6)'],
+      borderColor:['#3aafff','#b06cff','#f5c842'],borderWidth:1}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>pct(c.raw)},backgroundColor:'rgba(11,18,24,0.95)'}},
+      scales:{x:{grid:{color:'rgba(26,46,62,0.4)'}},y:{ticks:{callback:v=>v+'%'},grid:{color:'rgba(26,46,62,0.4)'}}}}
+  });
+  new Chart(document.getElementById('chart-event-cont'),{
+    type:'bar',
+    data:{labels,datasets:[{label:'Avg Containers',data:contAvgs,
+      backgroundColor:['rgba(45,255,142,0.5)','rgba(176,108,255,0.5)','rgba(245,200,66,0.5)'],
+      borderColor:['#2dff8e','#b06cff','#f5c842'],borderWidth:1}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.raw.toFixed(1)+' containers'},backgroundColor:'rgba(11,18,24,0.95)'}},
+      scales:{x:{grid:{color:'rgba(26,46,62,0.4)'}},y:{grid:{color:'rgba(26,46,62,0.4)'}}}}
+  });
+
+  // horizontal bars
+  const maxA=Math.max(...avgs);
+  const wrap=document.getElementById('event-bars-wrap');
+  const barColors=['#3aafff','#b06cff','#f5c842'];
+  wrap.innerHTML=labels.map((l,i)=>`
+    <div class="bar-row">
+      <div class="bar-label">${l}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${(avgs[i]/maxA*100).toFixed(0)}%;background:${barColors[i]};"></div></div>
+      <div class="bar-val">${fmt(avgs[i])}</div>
+    </div>`).join('');
+}
+
+// ─── MATCH LOG TABLE ───────────────────────────────────────────────────────
+{
+  const tbody=document.getElementById('log-tbody');
+  const badgeClass=r=>{
+    if(r.night) return 'night'; if(r.bird) return 'bird';
+    return '';
+  };
+  tbody.innerHTML=RAW.map(r=>`<tr>
+    <td style="color:var(--dim)">${r.id}</td>
+    <td>${r.loc||'—'}</td>
+    <td>${r.spawn_time?`<span class="badge ${r.spawn_time.toLowerCase()}">${r.spawn_time}</span>`:''}</td>
+    <td>${r.night?`<span class="badge night">Night</span>`:r.bird?`<span class="badge bird">Bird City</span>`:'<span style="color:var(--dim);font-size:.6rem">STD</span>'}</td>
+    <td class="num">${r.mins>0?r.mins.toFixed(1)+'m':'—'}</td>
+    <td class="num">${r.cont||'—'}</td>
+    <td class="num" style="color:${r.vt>0?'var(--accent2)':'var(--dim)'}">${r.vt>0?fmt(r.vt):'—'}</td>
+    <td class="num">${fmt(r.vtot)}</td>
+    <td class="num" style="color:${r.pct>80?'var(--green)':r.pct>60?'var(--text)':'var(--dim)'}">${r.pct>0?pct(r.pct):'—'}</td>
+    <td class="num" style="color:${r.roi>1000?'var(--accent2)':r.roi>600?'var(--blue)':'var(--dim)'}">${r.roi>0?pct(r.roi):'—'}</td>
+  </tr>`).join('');
+}
+
+// ─── TABS ──────────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(t=>{
+  t.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById('page-'+t.dataset.tab).classList.add('active');
+  });
+});
+</script>
+</body>
+</html>
